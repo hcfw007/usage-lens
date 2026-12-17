@@ -120,6 +120,13 @@
     border-radius: 3px; padding: 6px 11px; cursor: pointer;
   }
   .daybar button:hover { background: var(--tint); }
+  .slotbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; font: 12.5px var(--mono); color: var(--ink3); }
+  .slotbar label { font: 600 10.5px/1 var(--mono); letter-spacing: .15em; text-transform: uppercase; color: var(--ink3); }
+  .slotbar select {
+    font: 12.5px var(--mono); color: var(--ink); background: var(--paper2);
+    border: 1px solid var(--rule); border-radius: 4px; padding: 6px 8px; color-scheme: light dark;
+  }
+  .slotbar select:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
   .toast {
     position: fixed; left: 50%; bottom: 28px; z-index: 20;
     transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
@@ -391,7 +398,7 @@ let INTRADAY = decodeIntraday(DATA);
 /** True only for days that actually have request-level 30-minute detail. */
 const hasIntraday = date => (INTRADAY.get(date) ?? []).some(b => b.requests > 0);
 
-const state = { start: null, end: null, metric: 'real', sort: {}, prev: null };
+const state = { start: null, end: null, metric: 'real', sort: {}, prev: null, slot: null };
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -463,6 +470,36 @@ function dayBuckets(rows) {
   const n = daysBetween(state.start, state.end);
   return Array.from({ length: n }, (_, i) => byDay.get(shift(state.start, i)) ?? zero(shift(state.start, i)));
 }
+/** Busiest 30-minute slot in range, used when no slot was chosen in the URL. */
+function peakSlot(start, end) {
+  const totals = Array(48).fill(0);
+  const n = daysBetween(start, end);
+  for (let i = 0; i < n; i++) {
+    const date = shift(start, i);
+    if (!hasIntraday(date)) continue;
+    for (const bucket of INTRADAY.get(date)) totals[bucket.slot] += bucket.requests;
+  }
+  let best = 0;
+  for (let s = 1; s < 48; s++) if (totals[s] > totals[best]) best = s;
+  return best;
+}
+/** One row per day in range for the selected slot; days without detail stay empty. */
+function slotTrend(slot) {
+  const days = [];
+  const n = daysBetween(state.start, state.end);
+  let detailDays = 0;
+  for (let i = 0; i < n; i++) {
+    const date = shift(state.start, i);
+    if (!hasIntraday(date)) {
+      days.push({ ...zero(slotRange(slot)), key: date, date, slot, slotLabel: slotRange(slot), hasDetail: false });
+      continue;
+    }
+    detailDays++;
+    const bucket = INTRADAY.get(date)[slot] ?? zero(slotRange(slot));
+    days.push({ ...bucket, key: date, date, slot, slotLabel: slotRange(slot), hasDetail: true });
+  }
+  return { days, detailDays };
+}
 /** Cache hit rate in %, or null when there is no cacheable input. */
 function hitRate(r, excludeUnreported) {
   const [read, base] = excludeUnreported
@@ -480,9 +517,11 @@ function readHash() {
   if (state.start > state.end) state.start = state.end;
   const m = p.get('m');
   if (Object.hasOwn(METRICS, m)) state.metric = m;
+  const slot = p.get('s');
+  state.slot = /^\d+$/.test(slot || '') && Number(slot) < 48 ? Number(slot) : null;
 }
 function writeHash() {
-  history.replaceState(null, '', `#from=${state.start}&to=${state.end}&m=${state.metric}`);
+  history.replaceState(null, '', `#from=${state.start}&to=${state.end}&m=${state.metric}&s=${state.slot}`);
 }
 function renderHead(total, n) {
   const gen = new Date(DATA.generated);
@@ -580,7 +619,10 @@ function niceMax(v) {
   return [1, 2, 2.5, 5, 10].map(k => k * p).find(x => x >= v);
 }
 
-function renderChart(days, { intraday = false } = {}) {
+function renderChart(days, { mode = 'day', target = 'chart', legendId = 'legend' } = {}) {
+  const intraday = mode === 'intraday';
+  const slot = mode === 'slot';
+  const clickable = !intraday;
   const segs = SEGMENTS[state.metric];
   const usd = Boolean(METRICS[state.metric].usd);
   const W = 1000, H = 300, L = 54, R = 6, T = 12, B = 40;
@@ -590,8 +632,9 @@ function renderChart(days, { intraday = false } = {}) {
   const bw = Math.max(Math.min(step * 0.62, 34), 2);
   const y = v => T + ih - (v / max) * ih;
   const every = intraday ? 6 : Math.ceil(days.length / 15);
+  const axisLabel = intraday ? '当天每30分钟' : slot ? `每日 ${slotRange(state.slot)} 时段` : '每日';
 
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${intraday ? '当天每30分钟' : '每日'} ${state.metric} 用量柱状图">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${axisLabel} ${state.metric} 用量柱状图">`;
   if (!intraday) days.forEach((d, i) => {
     const wd = new Date(d.key + 'T00:00:00Z').getUTCDay();
     if (wd === 0 || wd === 6) s += `<rect x="${L + i * step}" y="${T}" width="${step}" height="${ih}" fill="var(--tint)"/>`;
@@ -621,34 +664,43 @@ function renderChart(days, { intraday = false } = {}) {
     }
   });
   days.forEach((d, i) => {
-    const day = intraday ? '' : ` data-day="${d.key}"`;
+    const day = clickable ? ` data-day="${d.key}"` : '';
     s += `<rect class="hit" data-i="${i}"${day} x="${L + i * step}" y="${T}" width="${step}" height="${ih}"/>`;
   });
-  s += '</svg><div class="tip" id="tip" role="tooltip"></div>';
-  $('chart').innerHTML = s;
-  $('legend').innerHTML = segs.map(([name, , color]) => `<span><i style="background:${color}"></i>${name}</span>`).join('') +
-    (intraday ? '<span>每柱 30 分钟</span>' : '<span><i style="background:var(--tint)"></i>周末</span>');
-  bindTip(days, { intraday });
+  const tipId = `${target}-tip`;
+  s += `</svg><div class="tip" id="${tipId}" role="tooltip"></div>`;
+  $(target).innerHTML = s;
+  const note = intraday ? '<span>每柱 30 分钟</span>'
+    : slot ? `<span>${slotRange(state.slot)} · 每柱为当天该 30 分钟</span><span><i style="background:var(--tint)"></i>周末</span>`
+    : '<span><i style="background:var(--tint)"></i>周末</span>';
+  $(legendId).innerHTML = segs.map(([name, , color]) => `<span><i style="background:${color}"></i>${name}</span>`).join('') + note;
+  bindTip(days, { mode, target, tipId, clickable });
 }
 
-function bindTip(days, { intraday = false } = {}) {
-  const tip = $('tip'), box = $('chart');
+function bindTip(days, { mode = 'day', target = 'chart', tipId = 'chart-tip', clickable = mode !== 'intraday' } = {}) {
+  const tip = $(tipId), box = $(target);
   box.querySelectorAll('.hit').forEach(el => {
     const d = days[Number(el.dataset.i)];
-    if (!intraday) {
+    if (clickable) {
       el.onclick = () => openDay(d.key);
-      el.setAttribute('aria-label', `${d.key}，点击查看当天 24 小时`);
+      el.setAttribute('aria-label', mode === 'slot'
+        ? `${d.key} ${d.slotLabel}，点击查看当天 24 小时`
+        : `${d.key}，点击查看当天 24 小时`);
     }
     el.onmouseenter = () => {
       const line = (k, v) => `<div><span>${k}</span><span>${v}</span></div>`;
-      const heading = intraday ? `${d.date} · ${d.key}` : `${d.key} 周${weekday(d.key)}`;
+      const heading = mode === 'intraday'
+        ? `${d.date} · ${d.key}`
+        : mode === 'slot' ? `${d.key} 周${weekday(d.key)} · ${d.slotLabel}` : `${d.key} 周${weekday(d.key)}`;
       tip.innerHTML = `<b>${heading}</b>` +
-        (d.requests
-          ? line('请求', d.requests.toLocaleString()) + line('real', fmtTok(METRICS.real.fn(d))) +
-            line('fresh', fmtTok(METRICS.fresh.fn(d))) + line('output', fmtTok(d.output)) +
-            line('命中(排除未上报)', fmtPct(hitRate(d, true))) + line('命中(全量)', fmtPct(hitRate(d, false))) +
-            line('花费', fmtUsd(d.cost))
-          : '<div>无用量</div>');
+        (d.hasDetail === false
+          ? '<div>该日无分时明细</div>'
+          : d.requests
+            ? line('请求', d.requests.toLocaleString()) + line('real', fmtTok(METRICS.real.fn(d))) +
+              line('fresh', fmtTok(METRICS.fresh.fn(d))) + line('output', fmtTok(d.output)) +
+              line('命中(排除未上报)', fmtPct(hitRate(d, true))) + line('命中(全量)', fmtPct(hitRate(d, false))) +
+              line('花费', fmtUsd(d.cost))
+            : '<div>无用量</div>');
       tip.classList.add('show');
     };
     el.onmousemove = e => {
@@ -780,9 +832,10 @@ function foldSection(no, title, note, body) {
 }
 
 function update() {
-  writeHash();
   const rows = inRange();
   const days = dayBuckets(rows);
+  if (state.slot == null) state.slot = peakSlot(state.start, state.end);
+  writeHash();
   const isIntraday = state.start === state.end && hasIntraday(state.start);
   const chartRows = isIntraday ? INTRADAY.get(state.start) : days;
   const total = rows.reduce(add, zero('total'));
@@ -799,18 +852,38 @@ function update() {
     ? `<div class="daybar"><button type="button" id="back-daily">← 返回每日视图</button>` +
       `<span>${esc(state.start)} · 24 小时视角</span></div>`
     : '';
+  const trend = slotTrend(state.slot);
+  const hasTrendDetail = trend.detailDays > 0;
+  const hasTrendChart = trend.days.some(d => d.requests > 0);
+  const slotOptions = Array.from({ length: 48 }, (_, s) =>
+    `<option value="${s}"${s === state.slot ? ' selected' : ''}>${slotRange(s)}</option>`).join('');
+  const coverage = n > trend.detailDays
+    ? `当前范围 ${n} 天，其中 ${trend.detailDays} 天有 30 分钟分时明细（其余仅有天级汇总）`
+    : `${trend.detailDays} 天有 30 分钟分时明细`;
+  const slotbar = `<div class="slotbar"><label for="slot-select">时段</label>` +
+    `<select id="slot-select" aria-label="选择 30 分钟时段">${slotOptions}</select>` +
+    `<span>${coverage}</span></div>`;
+  const trendBody = !hasTrendDetail
+    ? '<div class="empty">当前范围内没有分时明细（cc-switch 仅保留约最近 30 天的请求级数据）。</div>'
+    : !hasTrendChart
+      ? '<div class="empty">所选时段在当前范围内没有用量记录。</div>'
+      : '<div class="chart" id="trend-chart"></div><div class="legend" id="trend-legend"></div>';
   $('main').innerHTML =
     section('01', isIntraday ? '当日走势' : '每日走势',
       isIntraday ? '每柱 30 分钟 · 悬停查看时段明细' : '悬停查看当天明细 · 点击柱子看 24 小时',
       currentDef(m) + daybar +
       '<div class="chart" id="chart"></div><div class="legend" id="legend"></div>') +
-    foldSection('02', '按模型', '点击展开 · 命中率已排除缓存未上报', '<table id="t-models"></table>') +
-    foldSection('03', '按会话', `点击展开 · 按 ${m.label} 取前 20`, '<table id="t-sessions"></table>') +
-    foldSection('04', '按应用', '点击展开', '<table id="t-apps"></table>') +
-    section('05', '口径说明', '每个数字是怎么算的', glossary());
+    section('02', '时段趋势', '按所选 30 分钟时段对比每天的用量 · 点击柱子看当天 24 小时',
+      slotbar + trendBody) +
+    foldSection('03', '按模型', '点击展开 · 命中率已排除缓存未上报', '<table id="t-models"></table>') +
+    foldSection('04', '按会话', `点击展开 · 按 ${m.label} 取前 20`, '<table id="t-sessions"></table>') +
+    foldSection('05', '按应用', '点击展开', '<table id="t-apps"></table>') +
+    section('06', '口径说明', '每个数字是怎么算的', glossary());
 
-  renderChart(chartRows, { intraday: isIntraday });
+  renderChart(chartRows, { mode: isIntraday ? 'intraday' : 'day' });
   if (isIntraday) $('back-daily').onclick = closeDay;
+  $('slot-select').onchange = e => { state.slot = Number(e.target.value); update(); };
+  if (hasTrendChart) renderChart(trend.days, { mode: 'slot', target: 'trend-chart', legendId: 'trend-legend' });
   renderTable('t-models', group(rows, r => r.model), r => esc(r.key) + tag(r));
   renderTable('t-sessions', sessions, r =>
     (r.title ? esc(r.title) : `<span class="id">${esc(r.key)}</span>`) + tag(r) +

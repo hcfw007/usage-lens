@@ -31,6 +31,7 @@ This creates a self-contained HTML snapshot with its data embedded. Open it dire
 When Today is selected, the chart uses 30-minute buckets (48 slots); longer ranges remain grouped by day.
 Clicking a bar in a multi-day view drills into that day's 30-minute view; use "返回每日视图" to go back.
 Days that only have daily rollups (no request-level detail) show a notice instead.
+The "时段趋势" (slot trend) section lets you pick any 30-minute slot and compare its usage across every day in the selected range; days without request-level detail (cc-switch keeps roughly the last 30 days) stay empty with a coverage note.
 
 ## Live local dashboard
 
@@ -50,6 +51,7 @@ Pass a custom port with `npm run serve:background -- --port 4783`; the stop comm
 The HTML template is stored in this repository; usage data is fetched from the same-origin local backend and is never uploaded. The server binds only to `127.0.0.1`. The page refreshes every five minutes and has a manual refresh button. The default range is 30 days, with quick presets for Today / Last 7 / 14 / 30 / 60 days and All (from the earliest day readable in the database). Model, session, and app rankings are collapsible and start collapsed.
 Today is charted in 30-minute intervals; longer ranges are grouped by day.
 Multi-day views also support clicking a bar to open that day's intraday view; rollup-only days explain why detail is unavailable.
+The slot trend section compares one selected 30-minute slot across all days that have intraday detail.
 
 ## Selecting the cc-switch database
 
