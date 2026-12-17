@@ -73,7 +73,7 @@ async function readIntraday(range, filters) {
   const dbPath = await resolveCCSwitchDb(filters.db);
   const db = await openReadOnly(dbPath);
   try {
-    return loadIntradayRows(db, range);
+    return loadIntradayRows(db, { ...range, app: filters.app });
   } finally {
     await dispose(db);
   }

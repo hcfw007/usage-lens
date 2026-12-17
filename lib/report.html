@@ -478,7 +478,8 @@ function readHash() {
   state.end = clampDate(p.get('to')) ?? state.end ?? DATA.end;
   state.start = clampDate(p.get('from')) ?? state.start ?? DATA.start;
   if (state.start > state.end) state.start = state.end;
-  if (METRICS[p.get('m')]) state.metric = p.get('m');
+  const m = p.get('m');
+  if (Object.hasOwn(METRICS, m)) state.metric = m;
 }
 function writeHash() {
   history.replaceState(null, '', `#from=${state.start}&to=${state.end}&m=${state.metric}`);

@@ -96,6 +96,9 @@ test('serves aggregated JSON at /api/data', async () => {
   assert.ok(data.sessions.includes('ses_abc'));
   assert.equal(data.titles[data.sessions.indexOf('ses_abc')], 'My session');
   assert.deepEqual(data.intraday.map(r => r[0]).sort(), ['2026-10-13', '2026-10-14']);
+  for (const rows of [data.rows, data.intraday]) {
+    assert.deepEqual(rows.find(r => r[0] === '2026-10-14').slice(4), [1, 5, 5, 0, 0, 0.01]);
+  }
 });
 
 test('answers HEAD /api/data with an empty body', async () => {
