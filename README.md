@@ -134,5 +134,6 @@ ulens session --from 2026-10-13 --metric cost --limit 10
 - `proxy_request_logs`（2026-09-16 起，请求级明细，含 session_id）
 - `usage_daily_rollups`（2026-09-15 及以前，天级汇总）
 
+仅大小写不同的模型 ID 会合并为同一个模型，显示最近日期使用的写法。
 session 维度额外只读访问 `~/.local/share/opencode/opencode.db` 关联标题，
 失败时静默降级。数据库被 cc-switch 写锁占用时自动快照到临时目录再读。

@@ -89,4 +89,4 @@ Dimensions: `day`, `model`, `app`, `session`, `day+model`, and `day+app`.
 
 ## Data sources
 
-Usage Lens opens `~/.cc-switch/cc-switch.db` read-only and combines `proxy_request_logs` (request-level detail) with `usage_daily_rollups` (historical daily aggregates). Session titles are optionally read from OpenCode's local database. If cc-switch holds a write lock, the reader falls back to a temporary copy.
+Usage Lens opens `~/.cc-switch/cc-switch.db` read-only and combines `proxy_request_logs` (request-level detail) with `usage_daily_rollups` (historical daily aggregates). Model IDs that differ only by case are merged into one model, using the casing from the latest day as the display name. Session titles are optionally read from OpenCode's local database. If cc-switch holds a write lock, the reader falls back to a temporary copy.

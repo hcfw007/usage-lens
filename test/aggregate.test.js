@@ -53,6 +53,16 @@ test('aggregate groups and sums rows per dimension key', () => {
   assert.deepEqual(aggregate([ROW], 'day+app').map(r => r.key), ['2026-10-13  claude']);
 });
 
+test('aggregate merges model ids that differ only by case', () => {
+  const rows = [
+    { ...ROW, date: '2026-12-14', model: 'minimax-m4', requests: 1 },
+    { ...ROW, date: '2026-12-17', model: 'MiniMax-M4', requests: 2 },
+  ];
+  const [only] = aggregate(rows, 'model');
+  assert.equal(only.key, 'MiniMax-M4'); // latest day's casing wins
+  assert.equal(only.requests, 3);
+});
+
 test('aggregate sorts by the chosen metric descending and honors limit', () => {
   const rows = [
     { ...ROW, session: 'low', cost: 0.1, input: 1, output: 1 },

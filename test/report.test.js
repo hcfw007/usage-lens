@@ -119,6 +119,25 @@ test('buildReportData keeps intraday rows at date x slot granularity', () => {
   assert.deepEqual(data.intraday, [['2026-10-13', 24, 0, 0, 1, 100, 10, 50, 5, 0.5]]);
 });
 
+test('buildReportData unifies case-only model ids using the latest variant', () => {
+  const rows = [
+    { date: '2026-12-14', app: 'opencode', model: 'minimax-m4', session: '',
+      requests: 1, input: 10, output: 1, cacheRead: 0, cacheCreation: 0, cost: 0.1 },
+    { date: '2026-12-17', app: 'opencode', model: 'MiniMax-M4', session: '',
+      requests: 2, input: 20, output: 2, cacheRead: 0, cacheCreation: 0, cost: 0.2 },
+  ];
+  const data = buildReportData(rows, {
+    start: '2026-12-01', end: '2026-12-31',
+    intraday: [
+      { date: '2026-12-14', slot: 20, app: 'opencode', model: 'minimax-m4', requests: 1 },
+      { date: '2026-12-17', slot: 20, app: 'opencode', model: 'MiniMax-M4', requests: 2 },
+    ],
+  });
+  assert.deepEqual(data.models, ['MiniMax-M4']);
+  assert.deepEqual(data.rows.map(r => r[2]), [0, 0]);
+  assert.deepEqual(data.intraday.map(r => r[2]), [0, 0]);
+});
+
 test('the template holds exactly one data and one live placeholder', async () => {
   const template = await readFile(TEMPLATE, 'utf8');
   assert.equal(template.split('/*__DATA__*/null').length, 2);
