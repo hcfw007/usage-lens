@@ -32,6 +32,10 @@ When Today is selected, the chart uses 30-minute buckets (48 slots); longer rang
 Clicking a bar in a multi-day view drills into that day's 30-minute view; use "返回每日视图" to go back.
 Days that only have daily rollups (no request-level detail) show a notice instead.
 The "时段趋势" (slot trend) section lets you pick any 30-minute slot and compare its usage across every day in the selected range; days without request-level detail (cc-switch keeps roughly the last 30 days) stay empty with a coverage note.
+Both chart sections can be collapsed by clicking their headers; they start expanded.
+The records section is collapsible too, and every fold state is stored in browser localStorage so it survives a refresh.
+Clicking a 30-minute bar in the single-day view switches the slot trend below to that time slot.
+The "历史记录" (records) section lists each metric's highest single-day total and the earliest date it occurred, across all data loaded into the page. Use `ulens html --all` when a static snapshot should cover the full database history.
 
 ## Live local dashboard
 
@@ -51,7 +55,7 @@ Pass a custom port with `npm run serve:background -- --port 4783`; the stop comm
 The HTML template is stored in this repository; usage data is fetched from the same-origin local backend and is never uploaded. The server binds only to `127.0.0.1`. The page refreshes every five minutes and has a manual refresh button. The default range is 30 days, with quick presets for Today / Last 7 / 14 / 30 / 60 days and All (from the earliest day readable in the database). Model, session, and app rankings are collapsible and start collapsed.
 Today is charted in 30-minute intervals; longer ranges are grouped by day.
 Multi-day views also support clicking a bar to open that day's intraday view; rollup-only days explain why detail is unavailable.
-The slot trend section compares one selected 30-minute slot across all days that have intraday detail.
+The slot trend section compares one selected 30-minute slot across every day in the current range; days without intraday detail stay empty with a note. Both chart sections are collapsible and start expanded. Clicking a bar in the single-day intraday view selects that slot in the slot trend section.
 
 ## Selecting the cc-switch database
 
